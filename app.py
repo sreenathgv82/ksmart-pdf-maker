@@ -117,7 +117,7 @@ def build_pdf_bytes(files, slots):
             if slot_index == 0:
                 c.showPage()
             top_y = page_h - margin - slot_index * (slot_h + gap)
-            caption = f"{serial}. {loc}" + (f" ({area})" if area else "") + (f" - {violations} violation(s)" if violations else "")
+            caption = f"{serial}. {loc}" + (f" - {violations} violation(s)" if violations else "")
             c.setFont("Helvetica-Bold", 11)
             c.drawString(margin, top_y - 14, caption)
 
