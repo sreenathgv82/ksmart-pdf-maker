@@ -146,17 +146,32 @@ st.write("Upload renamed geo-tagged photos (`1_Area_3_Location.jpg`). Automatica
 
 uploaded_files = st.file_uploader(
     "Select renamed photos",
-    type=["jpg", "jpeg", "png", "webp"],
+    type=None,                     # Avoids Android Chrome MIME-type rejections from Downloads
     accept_multiple_files=True,
+    key="ksmart_photo_uploader",
 )
+
+# Keep only valid image files safely in Python
+valid_exts = (".jpg", ".jpeg", ".png", ".webp")
+image_files = [
+    f for f in (uploaded_files or [])
+    if os.path.splitext(f.name)[1].lower() in valid_exts
+]
+
+if uploaded_files:
+    skipped = len(uploaded_files) - len(image_files)
+    st.info(f"Uploaded {len(image_files)} image(s): " + ", ".join(f.name for f in image_files))
+    if skipped > 0:
+        st.warning(f"Skipped {skipped} non-image file(s).")
+
 photos_per_page = st.radio("Photos per page", [2, 1], horizontal=True)
 
 if st.button("Generate Complaint PDF", type="primary"):
-    if not uploaded_files:
-        st.warning("Please upload at least one photo.")
+    if not image_files:
+        st.warning("Please upload at least one image file.")
     else:
         with st.spinner("Compressing photos and building PDF..."):
-            pdf_bytes, total_v, size_bytes, under_limit, safe_ward = build_pdf_bytes(uploaded_files, photos_per_page)
+            pdf_bytes, total_v, size_bytes, under_limit, safe_ward = build_pdf_bytes(image_files, photos_per_page)
             fine_str = format_indian_currency(total_v * FINE_PER_VIOLATION)
             today_compact = datetime.datetime.now().strftime("%Y%m%d")
             pdf_filename = f"{today_compact}_{safe_ward}.pdf"
