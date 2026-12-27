@@ -100,6 +100,11 @@ def build_pdf_bytes(files, slots):
     items.sort(key=lambda x: x[0])
     total_violations = sum(x[2] for x in items)
 
+    # Extract ward name from the first sorted photo for the default PDF filename
+    ward_name = next((x[1] for x in items if x[1]), "complaint")
+    # Make it lowercase and safe for filenames (e.g. "Palayam" -> "palayam")
+    safe_ward = re.sub(r"[^a-zA-Z0-9]+", "_", ward_name.strip().lower()).strip("_")
+
     last_bytes = None
     for max_dim, quality in [(1400, 75), (1200, 65), (1000, 55), (850, 45), (720, 35)]:
         pdf_buf = io.BytesIO()
@@ -117,6 +122,8 @@ def build_pdf_bytes(files, slots):
             if slot_index == 0:
                 c.showPage()
             top_y = page_h - margin - slot_index * (slot_h + gap)
+
+            # Caption WITHOUT ward name
             caption = f"{serial}. {loc}" + (f" - {violations} violation(s)" if violations else "")
             c.setFont("Helvetica-Bold", 11)
             c.drawString(margin, top_y - 14, caption)
@@ -129,9 +136,9 @@ def build_pdf_bytes(files, slots):
         c.save()
         last_bytes = pdf_buf.getvalue()
         if len(last_bytes) <= MAX_PDF_BYTES:
-            return last_bytes, total_violations, len(last_bytes), True
+            return last_bytes, total_violations, len(last_bytes), True, safe_ward
 
-    return last_bytes, total_violations, len(last_bytes), False
+    return last_bytes, total_violations, len(last_bytes), False, safe_ward
 
 st.set_page_config(page_title="K-Smart Complaint PDF Maker", page_icon="📄")
 st.title("K-Smart Complaint PDF Maker")
@@ -149,14 +156,17 @@ if st.button("Generate Complaint PDF", type="primary"):
         st.warning("Please upload at least one photo.")
     else:
         with st.spinner("Compressing photos and building PDF..."):
-            pdf_bytes, total_v, size_bytes, under_limit = build_pdf_bytes(uploaded_files, photos_per_page)
+            pdf_bytes, total_v, size_bytes, under_limit, safe_ward = build_pdf_bytes(uploaded_files, photos_per_page)
             fine_str = format_indian_currency(total_v * FINE_PER_VIOLATION)
+            today_compact = datetime.datetime.now().strftime("%Y%m%d")
+            pdf_filename = f"{today_compact}_{safe_ward}.pdf"
+
             st.success(f"Done! {total_v} violation(s) | Fine: Rs.{fine_str}/- | File size: {size_bytes / 1024:.1f} KB")
             if not under_limit:
                 st.warning("PDF is slightly above 2 MB. Try uploading fewer photos.")
             st.download_button(
-                label="Download K-Smart Complaint PDF",
+                label=f"Download {pdf_filename}",
                 data=pdf_bytes,
-                file_name=f"KSmart_Complaint_{datetime.datetime.now().strftime('%d-%m-%Y')}.pdf",
+                file_name=pdf_filename,
                 mime="application/pdf",
             )
