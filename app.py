@@ -12,7 +12,6 @@ from reportlab.platypus import Paragraph
 
 MAX_PDF_BYTES = 2 * 1024 * 1024
 FINE_PER_VIOLATION = 5000
-COMPLAINANT_NAME = "Sreenath G V"
 PLACE = "Thiruvananthapuram"
 
 def format_indian_currency(amount):
@@ -48,7 +47,7 @@ def compress_image(uploaded_file, max_dim, jpeg_quality):
     buf.seek(0)
     return buf, img.size
 
-def draw_cover_page(c, page_w, page_h, total_violations):
+def draw_cover_page(c, page_w, page_h, total_violations, complainant_name):
     margin_x = 50
     usable_w = page_w - (2 * margin_x)
     y = page_h - 60
@@ -90,9 +89,9 @@ def draw_cover_page(c, page_w, page_h, total_violations):
     c.setFont("Times-Roman", 12)
     c.drawString(margin_x, y, PLACE)
     c.drawString(margin_x, y - 20, today_str)
-    c.drawRightString(page_w - margin_x, y, COMPLAINANT_NAME)
+    c.drawRightString(page_w - margin_x, y, complainant_name.strip())
 
-def build_pdf_bytes(files, slots):
+def build_pdf_bytes(files, slots, complainant_name):
     items = []
     for f in files:
         serial, area, viol_count, loc = parse_filename(f.name)
@@ -110,7 +109,7 @@ def build_pdf_bytes(files, slots):
         pdf_buf = io.BytesIO()
         c = canvas.Canvas(pdf_buf, pagesize=A4)
         page_w, page_h = A4
-        draw_cover_page(c, page_w, page_h, total_violations)
+        draw_cover_page(c, page_w, page_h, total_violations, complainant_name)
 
         margin, caption_h, gap = 30, 22, 20
         usable_h = page_h - (2 * margin) - (gap * (slots - 1))
@@ -142,7 +141,14 @@ def build_pdf_bytes(files, slots):
 
 st.set_page_config(page_title="K-Smart Complaint PDF Maker", page_icon="📄")
 st.title("K-Smart Complaint PDF Maker")
-st.write("Upload renamed geo-tagged photos (`1_Area_3_Location.jpg`). Automatically inserts today's date, calculates fine @ Rs.5,000/violation (no signature), and compresses PDF under 2 MB.")
+st.write("Enter the complainant name and upload renamed geo-tagged photos (`1_Area_3_Location.jpg`). Automatically inserts today's date, calculates fine @ Rs.5,000/violation (no signature), and compresses PDF under 2 MB.")
+
+complainant_name = st.text_input(
+    "Complainant Name",
+    value="",
+    placeholder="Enter complainant name (e.g., Sreenath G V)",
+    key="complainant_name",
+).strip()
 
 uploaded_files = st.file_uploader(
     "Select renamed photos",
@@ -167,11 +173,13 @@ if uploaded_files:
 photos_per_page = st.radio("Photos per page", [2, 1], horizontal=True)
 
 if st.button("Generate Complaint PDF", type="primary"):
-    if not image_files:
+    if not complainant_name:
+        st.warning("Please enter the complainant name.")
+    elif not image_files:
         st.warning("Please upload at least one image file.")
     else:
         with st.spinner("Compressing photos and building PDF..."):
-            pdf_bytes, total_v, size_bytes, under_limit, safe_ward = build_pdf_bytes(image_files, photos_per_page)
+            pdf_bytes, total_v, size_bytes, under_limit, safe_ward = build_pdf_bytes(image_files, photos_per_page, complainant_name)
             fine_str = format_indian_currency(total_v * FINE_PER_VIOLATION)
             today_compact = datetime.datetime.now().strftime("%Y%m%d")
             pdf_filename = f"{today_compact}_{safe_ward}.pdf"
